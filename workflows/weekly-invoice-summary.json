@@ -1,0 +1,81 @@
+{
+  "id": "LMDOSfkYqDZI4u9v",
+  "name": "Weekly Invoice Summary Emailer",
+  "active": false,
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Monday Morning Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-summary",
+      "name": "Get Weekly Summary from Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.AGENT_URL }}/getCurrentWeekSummary()",
+        "authentication": "none",
+        "options": {}
+      }
+    },
+    {
+      "id": "format-email",
+      "name": "Format Email Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const summary = $input.item.json;\nconst totalFlagged = summary.totalFlagged || 0;\nconst totalAmount = summary.totalAmount || 0;\nconst currency = summary.currency || 'USD';\n\nconst subject = `Weekly Invoice Summary - ${totalFlagged} Flagged Invoices`;\n\nconst body = `\nDear CFO,\n\nThis is your weekly invoice approval summary for the week.\n\nSummary:\n- Total Flagged Invoices: ${totalFlagged}\n- Total Amount: ${currency} ${totalAmount.toLocaleString()}\n\nThese are high-value invoices (over $50K) that have been pending approval for more than 3 days.\n\nView detailed list: {{ $env.CAP_APP_URL }}/flaggedinvoices/webapp/index.html\n\nBest regards,\nInvoice Monitoring System\n`;\n\nreturn {\n  subject: subject,\n  body: body,\n  totalFlagged: totalFlagged\n};"
+      }
+    },
+    {
+      "id": "send-email",
+      "name": "Send Email to CFO",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [900, 300],
+      "parameters": {
+        "fromEmail": "={{ $env.FROM_EMAIL }}",
+        "toEmail": "={{ $env.CFO_EMAIL }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Monday Morning Schedule": {
+      "main": [[{"node": "Get Weekly Summary from Agent", "type": "main", "index": 0}]]
+    },
+    "Get Weekly Summary from Agent": {
+      "main": [[{"node": "Format Email Content", "type": "main", "index": 0}]]
+    },
+    "Format Email Content": {
+      "main": [[{"node": "Send Email to CFO", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  }
+}
